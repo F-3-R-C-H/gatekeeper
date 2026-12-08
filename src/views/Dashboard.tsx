@@ -6,6 +6,7 @@ import { ALL_QUIZ } from '../data/quizzes';
 import { AUDITS } from '../data/audits';
 import { RECOVERY } from '../data/recovery';
 import { OPEN_EXAM } from '../data/openExam';
+import { CUADERNILLO_A, EXAM_VARIANTS, ALL_FINAL_CASES } from '../data/finalExam';
 import { BADGES } from '../engine/badges';
 import { levelOf, weakestTopics, exportJson, importJson } from '../engine/storage';
 import { statusOf } from '../engine/srs';
@@ -41,6 +42,15 @@ export function Dashboard({ go }: { go: (r: Route) => void }) {
   const oralReady = ORAL.filter((c) => s.oral[c.id]?.status === 'ready').length;
   const recoveryDone = RECOVERY.filter((c) => (s.cases[c.id]?.best ?? 0) >= 7).length;
   const accuracy = s.stampStats.total ? Math.round((s.stampStats.ok / s.stampStats.total) * 100) : 0;
+  const finalRealOk = CUADERNILLO_A.reduce(
+    (acc, c) => acc + c.questions.filter((q) => s.finalExam.answered[q.id]).length,
+    0,
+  );
+  const finalVarOk = EXAM_VARIANTS.reduce(
+    (acc, c) => acc + c.questions.filter((q) => s.finalExam.answered[q.id]).length,
+    0,
+  );
+  const finalOralOk = ALL_FINAL_CASES.filter((c) => s.finalExam.oralPracticed[c.id]).length;
 
   if (reinforce) return <MissionPlayer mission={reinforce} persist={false} onExit={() => setReinforce(null)} />;
 
@@ -65,6 +75,27 @@ export function Dashboard({ go }: { go: (r: Route) => void }) {
         <div className="eyebrow">Centro de mando</div>
         <h1>Gatekeeper DMI 2026</h1>
         <p className="muted">Eres el Ingeniero en Guardia de CampusOps. Inspecciona la evidencia, aplica los 4 pasos y sella el Quality Gate antes de que caiga producción.</p>
+      </div>
+
+      <div className="featured-card stack">
+        <div className="row between">
+          <span className="pill accent">Prioridad · Defensa y Escrito</span>
+          <span className="pill num">60 pts</span>
+        </div>
+        <div className="stack-sm">
+          <h2>Examen Final · Cuadernillo A + Variantes</h2>
+          <p className="muted small">
+            Practica los 8 casos reales (1a–8b), las variantes reales del profesor (T3, R1/R2, R2 y T4) con ángulos nuevos y la guía paso a paso con entrenamiento en voz alta de 30 s.
+          </p>
+        </div>
+        <div className="row">
+          <span className="pill num">Cuadernillo A: {finalRealOk}/16</span>
+          <span className="pill num">Variantes: {finalVarOk}/{EXAM_VARIANTS.length * 2}</span>
+          <span className="pill num">Voz alta 30s: {finalOralOk}/{ALL_FINAL_CASES.length}</span>
+        </div>
+        <button className="btn block" onClick={() => go('final')}>
+          <Icon name="target" size={18} /> Entrar a Examen Final y Variantes
+        </button>
       </div>
 
       <div className="card stack">

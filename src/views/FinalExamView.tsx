@@ -1,0 +1,577 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ALL_FINAL_CASES,
+  CUADERNILLO_A,
+  EXAM_VARIANTS,
+  type FinalExamCase,
+  type FinalSubQuestion,
+} from '../data/finalExam';
+import { shuffle } from '../engine/grader';
+import { sfx } from '../engine/sound';
+import { useStore } from '../store';
+import { Icon } from '../components/Icons';
+import { Rich } from '../components/Rich';
+import type { Topic } from '../types';
+
+const KEYS = ['A', 'B', 'C'] as const;
+
+interface MappedOption {
+  text: string;
+  origIndex: 0 | 1 | 2;
+}
+
+function SubQuestionCard({
+  q,
+  topic,
+  shuffleOn,
+  resetSeed,
+}: {
+  q: FinalSubQuestion;
+  topic: Topic;
+  shuffleOn: boolean;
+  resetSeed: number;
+}) {
+  const { update, award } = useStore();
+  const [picked, setPicked] = useState<number | null>(null);
+
+  useEffect(() => {
+    setPicked(null);
+  }, [q.id, shuffleOn, resetSeed]);
+
+  const mapped: MappedOption[] = useMemo(() => {
+    const base: MappedOption[] = [
+      { text: q.options[0], origIndex: 0 },
+      { text: q.options[1], origIndex: 1 },
+      { text: q.options[2], origIndex: 2 },
+    ];
+    return shuffleOn ? shuffle(base) : base;
+  }, [q, shuffleOn, resetSeed]);
+
+  const rightPos = mapped.findIndex((m) => m.origIndex === q.answer);
+  const done = picked !== null;
+  const isCorrect = done && picked === rightPos;
+
+  const choose = (pos: number) => {
+    if (done) return;
+    setPicked(pos);
+    const ok = pos === rightPos;
+    if (ok) sfx.ok();
+    else sfx.bad();
+    award(ok ? q.points * 3 : 0, topic, ok);
+    update((st) => ({
+      ...st,
+      finalExam: {
+        ...st.finalExam,
+        answered: { ...st.finalExam.answered, [q.id]: ok },
+      },
+    }));
+  };
+
+  return (
+    <div className="card inset stack">
+      <div className="row between">
+        <span className="eyebrow">Inciso {q.label}</span>
+        <span className="pill num">{q.points} pts</span>
+      </div>
+      <h3 style={{ fontWeight: 500, lineHeight: 1.4 }}>
+        <Rich text={q.prompt} />
+      </h3>
+      <div className="stack-sm" role="group" aria-label={`Opciones inciso ${q.label}`}>
+        {mapped.map((m, pos) => {
+          const cls = !done ? '' : pos === rightPos ? 'right' : pos === picked ? 'wrong' : '';
+          return (
+            <button key={m.origIndex} className={`opt ${cls}`} onClick={() => choose(pos)} disabled={done}>
+              <span className="key">{KEYS[pos]}</span>
+              <span className="txt">
+                <Rich text={m.text} />
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {done && (
+        <div className="stack-sm pop">
+          <div className={`feedback ${isCorrect ? 'ok' : 'bad'}`}>
+            <strong>
+              {isCorrect ? 'Correcto. ' : `Incorrecto. La opción ganadora es ${KEYS[rightPos]}. `}
+            </strong>
+            <Rich text={q.whyRight} />
+          </div>
+          <div className="card flat stack-sm">
+            <div className="eyebrow">Por qué fallan las otras opciones</div>
+            {mapped.map((m, pos) =>
+              m.origIndex === q.answer ? null : (
+                <p key={m.origIndex} className="small muted">
+                  <b>Opción {KEYS[pos]}:</b> <Rich text={q.whyWrong[m.origIndex]} />
+                </p>
+              ),
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CaseWorkbench({
+  cases,
+  shuffleOn,
+  onOpenGuide,
+}: {
+  cases: FinalExamCase[];
+  shuffleOn: boolean;
+  onOpenGuide: (caseId: string) => void;
+}) {
+  const { s, update } = useStore();
+  const [selectedId, setSelectedId] = useState<string>(cases[0].id);
+  const [resetSeed, setResetSeed] = useState(0);
+
+  useEffect(() => {
+    if (!cases.some((c) => c.id === selectedId)) {
+      setSelectedId(cases[0].id);
+    }
+  }, [cases, selectedId]);
+
+  const current = cases.find((c) => c.id === selectedId) ?? cases[0];
+  const currentIdx = cases.findIndex((c) => c.id === current.id);
+
+  const totalPts = cases.reduce((acc, c) => acc + c.totalPoints, 0);
+  const earnedPts = cases.reduce(
+    (acc, c) =>
+      acc +
+      c.questions.reduce((sum, q) => sum + (s.finalExam.answered[q.id] ? q.points : 0), 0),
+    0,
+  );
+  const totalSubs = cases.length * 2;
+  const solvedSubs = cases.reduce(
+    (acc, c) => acc + c.questions.filter((q) => s.finalExam.answered[q.id]).length,
+    0,
+  );
+
+  const resetCurrentSet = () => {
+    const ids = new Set(cases.flatMap((c) => c.questions.map((q) => q.id)));
+    update((st) => {
+      const next = { ...st.finalExam.answered };
+      ids.forEach((id) => delete next[id]);
+      return { ...st, finalExam: { ...st.finalExam, answered: next } };
+    });
+    setResetSeed((n) => n + 1);
+  };
+
+  return (
+    <div className="stack">
+      <div className="card flat stack-sm">
+        <div className="row between">
+          <div className="row">
+            <span className="pill accent num">
+              Puntaje: {earnedPts} / {totalPts} pts
+            </span>
+            <span className="pill num">
+              Incisos correctos: {solvedSubs} / {totalSubs}
+            </span>
+          </div>
+          <button className="btn secondary sm" onClick={resetCurrentSet}>
+            <Icon name="repeat" size={16} /> Reiniciar sección
+          </button>
+        </div>
+        <div className="bar">
+          <i style={{ width: `${(earnedPts / Math.max(1, totalPts)) * 100}%` }} />
+        </div>
+      </div>
+
+      <div className="case-jumper" role="tablist" aria-label="Seleccionar caso">
+        {cases.map((c) => {
+          const bothOk = c.questions.every((q) => s.finalExam.answered[q.id]);
+          return (
+            <button
+              key={c.id}
+              role="tab"
+              aria-selected={c.id === current.id}
+              aria-pressed={c.id === current.id}
+              className={`case-pill ${bothOk ? 'done' : ''}`}
+              onClick={() => setSelectedId(c.id)}
+            >
+              <span>{c.code}</span>
+              {bothOk && <Icon name="check" size={15} />}
+            </button>
+          );
+        })}
+      </div>
+
+      <article className="card stack" key={current.id}>
+        <div className="row between">
+          <div className="eyebrow">{current.block}</div>
+          <div className="row">
+            {current.isProfessorRealVariant && <span className="pill warn">Variante real del profe</span>}
+            <span className="pill num">{current.totalPoints} pts</span>
+          </div>
+        </div>
+        <h2>{current.title}</h2>
+        <p className="muted">
+          <Rich text={current.statement} />
+        </p>
+
+        {current.trace && (
+          <pre className="code" aria-label="Traza o evidencia del caso">
+            {current.trace.split('\n').map((line, idx) => (
+              <span key={idx} className="code-line">
+                {line === '' ? ' ' : line}
+              </span>
+            ))}
+          </pre>
+        )}
+
+        {current.table && (
+          <div className="table-wrap">
+            <table className="exam-table">
+              <thead>
+                <tr>
+                  {current.table.headers.map((h) => (
+                    <th key={h}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {current.table.rows.map((r, ri) => (
+                  <tr key={ri}>
+                    {r.map((cell, ci) => (
+                      <td key={ci}>{cell}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        <SubQuestionCard
+          q={current.questions[0]}
+          topic={current.topic}
+          shuffleOn={shuffleOn}
+          resetSeed={resetSeed}
+        />
+        <SubQuestionCard
+          q={current.questions[1]}
+          topic={current.topic}
+          shuffleOn={shuffleOn}
+          resetSeed={resetSeed}
+        />
+
+        <div className="feedback ok">
+          <strong>Frase lista para la defensa oral: </strong>
+          <Rich text={current.guide.oralScript} />
+        </div>
+
+        <div className="row">
+          <button
+            className="btn secondary grow"
+            onClick={() => onOpenGuide(current.id)}
+          >
+            <Icon name="book" size={18} /> Ver explicación profunda y practicar 30s
+          </button>
+        </div>
+
+        <div className="row">
+          <button
+            className="btn secondary grow"
+            disabled={currentIdx <= 0}
+            onClick={() => setSelectedId(cases[currentIdx - 1].id)}
+          >
+            <Icon name="back" size={18} /> Caso anterior
+          </button>
+          <button
+            className="btn grow"
+            disabled={currentIdx >= cases.length - 1}
+            onClick={() => setSelectedId(cases[currentIdx + 1].id)}
+          >
+            Siguiente caso <Icon name="arrow" size={18} />
+          </button>
+        </div>
+      </article>
+    </div>
+  );
+}
+
+function DeepGuideCard({ c, autoFocus }: { c: FinalExamCase; autoFocus: boolean }) {
+  const { s, update, award } = useStore();
+  const [oralMode, setOralMode] = useState<'off' | 'speaking' | 'check'>('off');
+  const [seconds, setSeconds] = useState(30);
+  const [checked, setChecked] = useState<number[]>([]);
+  const practiced = Boolean(s.finalExam.oralPracticed[c.id]);
+
+  useEffect(() => {
+    if (oralMode !== 'speaking') return;
+    const id = window.setInterval(() => {
+      setSeconds((t) => {
+        if (t <= 1) {
+          setOralMode('check');
+          sfx.tick();
+          return 0;
+        }
+        return t - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [oralMode]);
+
+  const startPractice = () => {
+    setSeconds(30);
+    setChecked([]);
+    setOralMode('speaking');
+    sfx.tick();
+  };
+
+  const togglePoint = (idx: number) => {
+    setChecked((prev) => (prev.includes(idx) ? prev.filter((x) => x !== idx) : [...prev, idx]));
+  };
+
+  const finishOral = () => {
+    const ok = checked.length >= Math.ceil(c.guide.oralChecklist.length * 0.66);
+    if (ok) {
+      sfx.ok();
+      if (!practiced) award(15, c.topic, true);
+      update((st) => ({
+        ...st,
+        finalExam: {
+          ...st.finalExam,
+          oralPracticed: { ...st.finalExam.oralPracticed, [c.id]: true },
+        },
+      }));
+    } else {
+      sfx.bad();
+    }
+    setOralMode('off');
+  };
+
+  return (
+    <article
+      id={`guide-${c.id}`}
+      className="card stack"
+      style={autoFocus ? { borderColor: 'var(--accent)' } : undefined}
+    >
+      <div className="row between">
+        <div>
+          <div className="eyebrow">
+            {c.code} · {c.block}
+          </div>
+          <h3>{c.title}</h3>
+        </div>
+        <div className="row">
+          {c.isProfessorRealVariant && <span className="pill warn">Variante real</span>}
+          {practiced && <span className="pill ok">Defensa 30s lista</span>}
+        </div>
+      </div>
+
+      {oralMode === 'off' ? (
+        <>
+          {c.trace && (
+            <pre className="code">
+              {c.trace.split('\n').map((l, i) => (
+                <span key={i} className="code-line">
+                  {l === '' ? ' ' : l}
+                </span>
+              ))}
+            </pre>
+          )}
+
+          <div className="stack-sm">
+            <div className="eyebrow">1 · Qué está pasando paso a paso</div>
+            <ul className="tight small">
+              {c.guide.stepByStep.map((line, i) => (
+                <li key={i}>
+                  <Rich text={line} />
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="bento cols-2">
+            <div className="card inset stack-sm">
+              <div className="eyebrow">2 · Finalidad de la pregunta</div>
+              <p className="small">
+                <Rich text={c.guide.purpose} />
+              </p>
+            </div>
+            <div className="card inset stack-sm">
+              <div className="eyebrow">3 · Qué debes entender sí o sí</div>
+              <p className="small">
+                <Rich text={c.guide.mustUnderstand} />
+              </p>
+            </div>
+          </div>
+
+          <div className="feedback warn">
+            <strong>Palabra o idea trampa a evitar: </strong>
+            <Rich text={c.guide.trapAlert} />
+          </div>
+
+          <div className="feedback ok">
+            <strong>Cómo responderle al profesor (20 s): </strong>
+            <Rich text={c.guide.oralScript} />
+          </div>
+
+          <button className="btn secondary" onClick={startPractice}>
+            <Icon name="mic" size={18} /> Practicar en voz alta (30s)
+          </button>
+        </>
+      ) : oralMode === 'speaking' ? (
+        <div className="stack pop">
+          <div className="row between">
+            <span className="pill warn">Notas ocultas · Responde en voz alta</span>
+            <span className={`timer ${seconds <= 8 ? 'low' : ''}`} style={{ fontSize: '1.75rem' }}>
+              00:{String(seconds).padStart(2, '0')}
+            </span>
+          </div>
+          <div className="card inset stack-sm">
+            <div className="eyebrow">Pregunta directa del profesor</div>
+            <p style={{ fontWeight: 500 }}>
+              <Rich text={c.guide.oralQuestion} />
+            </p>
+          </div>
+          <div className="row">
+            <button className="btn secondary grow" onClick={() => setOralMode('off')}>
+              Cancelar y ver notas
+            </button>
+            <button className="btn grow" onClick={() => setOralMode('check')}>
+              Terminé de explicar
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="stack pop">
+          <p className="small muted">Marca con honestidad qué puntos clave mencionaste en voz alta:</p>
+          <div className="stack-sm">
+            {c.guide.oralChecklist.map((pt, idx) => (
+              <label key={idx} className="opt" style={{ cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={checked.includes(idx)}
+                  onChange={() => togglePoint(idx)}
+                  style={{ width: 20, height: 20, marginTop: 2, accentColor: 'var(--accent)', flex: 'none' }}
+                />
+                <span className="txt">
+                  <Rich text={pt} />
+                </span>
+              </label>
+            ))}
+          </div>
+          <div className="feedback ok">
+            <strong>Respuesta modelo: </strong>
+            <Rich text={c.guide.oralScript} />
+          </div>
+          <button className="btn block" onClick={finishOral}>
+            Guardar práctica y volver a la ficha
+          </button>
+        </div>
+      )}
+    </article>
+  );
+}
+
+export function FinalExamView() {
+  const { s, update } = useStore();
+  const [tab, setTab] = useState<'real' | 'variants' | 'guide'>('real');
+  const [guideFilter, setGuideFilter] = useState<'all' | 'real' | 'variants'>('all');
+  const [focusedGuideId, setFocusedGuideId] = useState<string | null>(null);
+
+  const shuffleOn = s.finalExam.shuffleOptions;
+  const setShuffleOn = (v: boolean) =>
+    update((st) => ({ ...st, finalExam: { ...st.finalExam, shuffleOptions: v } }));
+
+  const openGuideFor = (caseId: string) => {
+    setFocusedGuideId(caseId);
+    setGuideFilter('all');
+    setTab('guide');
+    window.setTimeout(() => {
+      document.getElementById(`guide-${caseId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
+
+  const guideList =
+    guideFilter === 'real'
+      ? CUADERNILLO_A
+      : guideFilter === 'variants'
+        ? EXAM_VARIANTS
+        : ALL_FINAL_CASES;
+
+  const practicedCount = ALL_FINAL_CASES.filter((c) => s.finalExam.oralPracticed[c.id]).length;
+
+  return (
+    <div className="stack-lg">
+      <div className="page-head">
+        <div className="eyebrow">Remedial de DMI · 60 puntos + defensa oral</div>
+        <h1>Examen Final (Cuadernillo A + Variantes)</h1>
+        <p className="muted">
+          Domina los 8 casos reales del Cuadernillo A, entrena con las variantes reales del profesor (T3, R1/R2, R2 y T4) más variantes nuevas, y entiende paso a paso qué evalúa cada reactivo.
+        </p>
+      </div>
+
+      <div className="row between">
+        <div className="seg" role="tablist" aria-label="Secciones de examen final">
+          <button role="tab" aria-selected={tab === 'real'} onClick={() => setTab('real')}>
+            Examen Real (8)
+          </button>
+          <button role="tab" aria-selected={tab === 'variants'} onClick={() => setTab('variants')}>
+            Variantes (9)
+          </button>
+          <button role="tab" aria-selected={tab === 'guide'} onClick={() => setTab('guide')}>
+            Guía Profunda (17)
+          </button>
+        </div>
+
+        {tab !== 'guide' && (
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={shuffleOn}
+              onChange={(e) => setShuffleOn(e.target.checked)}
+            />
+            <span className="small">Barajar opciones</span>
+          </label>
+        )}
+      </div>
+
+      {tab === 'real' && (
+        <CaseWorkbench
+          cases={CUADERNILLO_A}
+          shuffleOn={shuffleOn}
+          onOpenGuide={openGuideFor}
+        />
+      )}
+
+      {tab === 'variants' && (
+        <CaseWorkbench
+          cases={EXAM_VARIANTS}
+          shuffleOn={shuffleOn}
+          onOpenGuide={openGuideFor}
+        />
+      )}
+
+      {tab === 'guide' && (
+        <div className="stack">
+          <div className="row between">
+            <div className="seg" role="group" aria-label="Filtrar guía profunda">
+              <button aria-pressed={guideFilter === 'all'} onClick={() => setGuideFilter('all')}>
+                Todos ({ALL_FINAL_CASES.length})
+              </button>
+              <button aria-pressed={guideFilter === 'real'} onClick={() => setGuideFilter('real')}>
+                Cuadernillo A ({CUADERNILLO_A.length})
+              </button>
+              <button aria-pressed={guideFilter === 'variants'} onClick={() => setGuideFilter('variants')}>
+                Variantes ({EXAM_VARIANTS.length})
+              </button>
+            </div>
+            <span className="pill ok num">
+              Defensas 30s listas: {practicedCount} / {ALL_FINAL_CASES.length}
+            </span>
+          </div>
+
+          {guideList.map((c) => (
+            <DeepGuideCard key={c.id} c={c} autoFocus={focusedGuideId === c.id} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

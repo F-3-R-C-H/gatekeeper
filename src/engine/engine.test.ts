@@ -7,6 +7,7 @@ import { WORLDS, ALL_MISSIONS } from '../data/worlds';
 import { AUDIT_BY_ID } from '../data/audits';
 import { QUIZ_BY_ID, ALL_QUIZ } from '../data/quizzes';
 import { AWS_CHALLENGES, validateChallenge } from '../data/aws';
+import { ALL_FINAL_CASES, CUADERNILLO_A, EXAM_VARIANTS } from '../data/finalExam';
 import { gradeCase } from './grader';
 import { buildQueue, review, statusOf } from './srs';
 import { planRetry, runOutbox, runSingleFlight, selectIncidentLocation } from './sims';
@@ -133,5 +134,46 @@ describe('Simuladores CampusOps, AI-SupEng y AWS', () => {
     const ch = AWS_CHALLENGES[0];
     const placement = Object.fromEntries(ch.chips.map((c) => [c.id, c.slot]));
     expect(validateChallenge(ch, placement).pass).toBe(true);
+  });
+});
+
+describe('Sección Examen Final (Cuadernillo A + Variantes)', () => {
+  it('contiene los 8 casos exactos del Cuadernillo A (16 incisos, 60 pts) con su clave oficial', () => {
+    expect(CUADERNILLO_A).toHaveLength(8);
+    const totalPts = CUADERNILLO_A.reduce((acc, c) => acc + c.totalPoints, 0);
+    expect(totalPts).toBe(60);
+
+    const key = CUADERNILLO_A.flatMap((c) =>
+      c.questions.map((q) => `${q.label}:${['A', 'B', 'C'][q.answer]}`),
+    );
+    expect(key).toEqual([
+      '1a:B', '1b:B',
+      '2a:C', '2b:A',
+      '3a:A', '3b:C',
+      '4a:C', '4b:A',
+      '5a:B', '5b:C',
+      '6a:A', '6b:B',
+      '7a:C', '7b:A',
+      '8a:B', '8b:C',
+    ]);
+  });
+
+  it('incluye las 4 variantes reales del profesor (T3, R1/R2, R2 y T4), IDs únicos y guía profunda completa', () => {
+    expect(EXAM_VARIANTS.length).toBeGreaterThanOrEqual(8);
+    const variantIds = EXAM_VARIANTS.map((v) => v.id);
+    expect(variantIds).toEqual(expect.arrayContaining(['VAR-T3', 'VAR-SES', 'VAR-R2', 'VAR-T4']));
+
+    const subIds = ALL_FINAL_CASES.flatMap((c) => c.questions.map((q) => q.id));
+    expect(new Set(subIds).size).toBe(subIds.length);
+
+    for (const c of ALL_FINAL_CASES) {
+      expect(c.guide.stepByStep.length).toBeGreaterThanOrEqual(2);
+      expect(c.guide.purpose.length).toBeGreaterThan(10);
+      expect(c.guide.mustUnderstand.length).toBeGreaterThan(10);
+      expect(c.guide.trapAlert.length).toBeGreaterThan(10);
+      expect(c.guide.oralScript.length).toBeGreaterThan(10);
+      expect(c.guide.oralQuestion.length).toBeGreaterThan(10);
+      expect(c.guide.oralChecklist.length).toBeGreaterThanOrEqual(2);
+    }
   });
 });

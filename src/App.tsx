@@ -9,11 +9,13 @@ import { LabsView } from './views/LabsView';
 import { SrsView } from './views/SrsView';
 import { OralView } from './views/OralView';
 import { MockView } from './views/MockView';
+import { FinalExamView } from './views/FinalExamView';
 
-export type Route = 'home' | 'campaign' | 'labs' | 'srs' | 'oral' | 'mock';
+export type Route = 'home' | 'final' | 'campaign' | 'labs' | 'srs' | 'oral' | 'mock';
 
 const NAV: { id: Route; label: string; short: string; icon: IconName }[] = [
   { id: 'home', label: 'Centro de mando', short: 'Inicio', icon: 'home' },
+  { id: 'final', label: 'Examen Final', short: 'Final', icon: 'target' },
   { id: 'campaign', label: 'Campaña Incident Desk', short: 'Campaña', icon: 'map' },
   { id: 'labs', label: 'Simuladores en vivo', short: 'Labs', icon: 'flask' },
   { id: 'srs', label: 'Glosario SRS (78)', short: 'SRS 78', icon: 'cards' },
@@ -123,6 +125,7 @@ function Shell() {
 
         <main className="main">
           {route === 'home' && <Dashboard go={go} />}
+          {route === 'final' && <FinalExamView />}
           {route === 'campaign' && <CampaignView />}
           {route === 'labs' && <LabsView />}
           {route === 'srs' && <SrsView />}

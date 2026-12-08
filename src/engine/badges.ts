@@ -2,6 +2,7 @@ import type { SaveState } from './storage';
 import { WORLDS } from '../data/worlds';
 import { GLOSSARY } from '../data/glossary';
 import { ORAL } from '../data/oral';
+import { CUADERNILLO_A } from '../data/finalExam';
 
 export interface BadgeDef {
   id: string;
@@ -28,6 +29,7 @@ export const BADGES: BadgeDef[] = [
   { id: 'sprint', name: 'Sprint 60', desc: 'Logra 300 puntos en un Sprint.', test: (s) => s.sprint.best >= 300 },
   { id: 'oral', name: 'Listo para el sinodal', desc: 'Marca 6 defensas como listas.', test: (s) => ORAL.filter((c) => s.oral[c.id]?.status === 'ready').length >= 6 },
   { id: 'labs', name: 'Arquitecto en vivo', desc: 'Supera 6 retos del Quick-Build.', test: (s) => Object.values(s.labs).filter((v) => v > 0).length >= 6 },
+  { id: 'cuadernilloA', name: 'Cuadernillo A 60/60', desc: 'Resuelve los 16 incisos del Examen Final.', test: (s) => CUADERNILLO_A.every((c) => c.questions.every((q) => s.finalExam?.answered?.[q.id])) },
 ];
 
 export function earnedBadges(s: SaveState): string[] {

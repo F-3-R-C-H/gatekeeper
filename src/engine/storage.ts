@@ -29,6 +29,13 @@ export interface SaveState {
   mock: Record<string, number>;
   labs: Record<string, number>;
   stampStats: { ok: number; total: number };
+  finalExam: {
+    /** subItemId -> acertó al primer/último intento */
+    answered: Record<string, boolean>;
+    /** guideId -> practicado en voz alta 30s */
+    oralPracticed: Record<string, boolean>;
+    shuffleOptions: boolean;
+  };
 }
 
 export function today(d = new Date()): string {
@@ -52,6 +59,7 @@ export function defaultState(): SaveState {
     mock: {},
     labs: {},
     stampStats: { ok: 0, total: 0 },
+    finalExam: { answered: {}, oralPracticed: {}, shuffleOptions: false },
   };
 }
 
@@ -61,7 +69,13 @@ export function load(): SaveState {
     if (!raw) return defaultState();
     const parsed = JSON.parse(raw) as Partial<SaveState>;
     const d = defaultState();
-    return { ...d, ...parsed, profile: { ...d.profile, ...(parsed.profile ?? {}) }, version: 1 } as SaveState;
+    return {
+      ...d,
+      ...parsed,
+      profile: { ...d.profile, ...(parsed.profile ?? {}) },
+      finalExam: { ...d.finalExam, ...(parsed.finalExam ?? {}) },
+      version: 1,
+    } as SaveState;
   } catch {
     return defaultState();
   }

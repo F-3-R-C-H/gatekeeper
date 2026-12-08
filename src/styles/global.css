@@ -362,3 +362,68 @@ ul.tight { margin: 0; padding-left: 20px; display: flex; flex-direction: column;
 .crack-line { text-decoration: line-through; }
 details > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 500; }
 .hidden-input { position: absolute; left: -9999px; }
+
+/* ---------- Final Exam Section ---------- */
+.featured-card {
+  background: var(--bg-surface);
+  border: 1.5px solid var(--accent);
+  border-radius: var(--r-lg);
+  padding: 20px;
+  box-shadow: var(--shadow-card);
+}
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-md);
+  background: var(--bg-surface-2);
+}
+.exam-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.exam-table th,
+.exam-table td {
+  padding: 10px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--hair);
+}
+.exam-table th {
+  font-weight: 600;
+  color: var(--text-2);
+  font-size: 0.8125rem;
+}
+.exam-table tr:last-child td {
+  border-bottom: 0;
+}
+.case-jumper {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.case-pill {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--hair-strong);
+  background: var(--bg-surface);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.case-pill[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.case-pill.done {
+  border-color: var(--ok);
+}
+
