@@ -475,11 +475,38 @@ function DeepGuideCard({ c, autoFocus }: { c: FinalExamCase; autoFocus: boolean 
 }
 
 function ExamGlossaryTab() {
+  const { s, update, award } = useStore();
+  const [view, setView] = useState<'cards' | 'list'>('cards');
   const [query, setQuery] = useState('');
   const [cat, setCat] = useState<'all' | ExamGlossaryCat>('all');
+  const [onlyPending, setOnlyPending] = useState(false);
+  const [deckOrder, setDeckOrder] = useState<string[]>(() => EXAM_GLOSSARY.map((t) => t.id));
+  const [idx, setIdx] = useState(0);
+  const [flipped, setFlipped] = useState(false);
 
+  const mastery = s.finalExam.glossaryMastery ?? {};
   const cats: ExamGlossaryCat[] = ['notacion', 'http', 'ci-arch', 'session-offline', 'aws-ai'];
-  const filtered = useMemo(() => {
+
+  const byId = useMemo(
+    () => Object.fromEntries(EXAM_GLOSSARY.map((t) => [t.id, t])),
+    [],
+  );
+
+  const deck = useMemo(() => {
+    return deckOrder
+      .map((id) => byId[id])
+      .filter((item) => {
+        if (!item) return false;
+        if (cat !== 'all' && item.cat !== cat) return false;
+        if (onlyPending && mastery[item.id] === 'mastered') return false;
+        return true;
+      });
+  }, [deckOrder, byId, cat, onlyPending, mastery]);
+
+  const safeIdx = deck.length > 0 ? Math.min(idx, deck.length - 1) : 0;
+  const currentCard = deck[safeIdx];
+
+  const filteredList = useMemo(() => {
     const q = query.trim().toLowerCase();
     return EXAM_GLOSSARY.filter((item) => {
       if (cat !== 'all' && item.cat !== cat) return false;
@@ -488,51 +515,290 @@ function ExamGlossaryTab() {
     });
   }, [query, cat]);
 
+  const stats = useMemo(() => {
+    let masteredCount = 0;
+    let doubtCount = 0;
+    let failCount = 0;
+    for (const t of EXAM_GLOSSARY) {
+      const m = mastery[t.id];
+      if (m === 'mastered') masteredCount += 1;
+      else if (m === 'doubt') doubtCount += 1;
+      else if (m === 'fail') failCount += 1;
+    }
+    return { masteredCount, doubtCount, failCount };
+  }, [mastery]);
+
+  const shuffleDeck = () => {
+    setDeckOrder(shuffle(EXAM_GLOSSARY.map((t) => t.id)));
+    setIdx(0);
+    setFlipped(false);
+    sfx.tick();
+  };
+
+  const gradeCard = (grade: 'fail' | 'doubt' | 'mastered') => {
+    if (!currentCard) return;
+    update((st) => ({
+      ...st,
+      finalExam: {
+        ...st.finalExam,
+        glossaryMastery: { ...(st.finalExam.glossaryMastery ?? {}), [currentCard.id]: grade },
+      },
+    }));
+    if (grade === 'mastered') {
+      sfx.ok();
+      award(5);
+    } else if (grade === 'doubt') {
+      sfx.tick();
+      award(2);
+    } else {
+      sfx.bad();
+      // Si falla, la manda unos lugares adelante para repasarla pronto en la misma sesión.
+      setDeckOrder((prev) => {
+        const without = prev.filter((id) => id !== currentCard.id);
+        const target = Math.min(without.length, safeIdx + 3);
+        without.splice(target, 0, currentCard.id);
+        return without;
+      });
+    }
+    setFlipped(false);
+    if (!onlyPending || grade !== 'mastered') {
+      setIdx((i) => (deck.length > 0 ? (i + 1) % deck.length : 0));
+    }
+  };
+
+  const resetProgress = () => {
+    update((st) => ({
+      ...st,
+      finalExam: { ...st.finalExam, glossaryMastery: {} },
+    }));
+    setIdx(0);
+    setFlipped(false);
+  };
+
+  const statusPill = (id: string) => {
+    const m = mastery[id];
+    if (m === 'mastered') return <span className="pill ok">Dominada</span>;
+    if (m === 'doubt') return <span className="pill warn">Con duda</span>;
+    if (m === 'fail') return <span className="pill bad">Repasar</span>;
+    return <span className="pill">Nueva</span>;
+  };
+
   return (
     <div className="stack">
-      <input
-        className="input"
-        type="search"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="Buscar palabra, abreviatura o código (ej. DTO, 403, k17, closedAt, typecheck)…"
-        aria-label="Buscar en el glosario del examen"
-      />
+      <div className="row between">
+        <div className="seg" role="tablist" aria-label="Vista del glosario">
+          <button
+            role="tab"
+            aria-selected={view === 'cards'}
+            onClick={() => {
+              setView('cards');
+              setFlipped(false);
+            }}
+          >
+            Flashcards ({EXAM_GLOSSARY.length})
+          </button>
+          <button role="tab" aria-selected={view === 'list'} onClick={() => setView('list')}>
+            Lista buscable
+          </button>
+        </div>
+
+        <div className="row">
+          <span className="pill ok num">Dominadas {stats.masteredCount}/{EXAM_GLOSSARY.length}</span>
+          {stats.failCount > 0 && <span className="pill bad num">Repasar {stats.failCount}</span>}
+          {stats.doubtCount > 0 && <span className="pill warn num">Duda {stats.doubtCount}</span>}
+        </div>
+      </div>
+
       <div className="seg" role="group" aria-label="Filtrar categoría del glosario">
-        <button aria-pressed={cat === 'all'} onClick={() => setCat('all')}>
+        <button
+          aria-pressed={cat === 'all'}
+          onClick={() => {
+            setCat('all');
+            setIdx(0);
+            setFlipped(false);
+          }}
+        >
           Todos ({EXAM_GLOSSARY.length})
         </button>
         {cats.map((c) => {
           const count = EXAM_GLOSSARY.filter((t) => t.cat === c).length;
           return (
-            <button key={c} aria-pressed={cat === c} onClick={() => setCat(c)}>
+            <button
+              key={c}
+              aria-pressed={cat === c}
+              onClick={() => {
+                setCat(c);
+                setIdx(0);
+                setFlipped(false);
+              }}
+            >
               {EXAM_GLOSSARY_CAT_LABEL[c]} ({count})
             </button>
           );
         })}
       </div>
-      <p className="xs muted tnum">Mostrando {filtered.length} de {EXAM_GLOSSARY.length} términos y abreviaturas</p>
-      <div className="stack-sm">
-        {filtered.map((item) => (
-          <article key={item.id} className="card flat stack-sm">
-            <div className="row between">
-              <h3>{item.term}</h3>
-              <span className="pill">{EXAM_GLOSSARY_CAT_LABEL[item.cat]}</span>
+
+      {view === 'cards' ? (
+        <div className="stack">
+          <div className="row between">
+            <label className="switch">
+              <input
+                type="checkbox"
+                checked={onlyPending}
+                onChange={(e) => {
+                  setOnlyPending(e.target.checked);
+                  setIdx(0);
+                  setFlipped(false);
+                }}
+              />
+              <span className="small">Solo pendientes / repasar</span>
+            </label>
+            <div className="row">
+              <button className="btn secondary sm" onClick={shuffleDeck}>
+                <Icon name="repeat" size={16} /> Barajar
+              </button>
+              {stats.masteredCount + stats.doubtCount + stats.failCount > 0 && (
+                <button className="btn ghost sm" onClick={resetProgress}>
+                  Reiniciar
+                </button>
+              )}
             </div>
-            <div className="xs faint">Aparece en: {item.where}</div>
-            <p className="small">
-              <Rich text={item.meaning} />
-            </p>
-            <div className="feedback ok small">
-              <strong>Para decirle al profe: </strong>
-              <Rich text={item.oralPhrase} />
+          </div>
+
+          {!currentCard ? (
+            <div className="card stack">
+              <h2>Todas dominadas en este filtro</h2>
+              <p className="muted small">
+                Ya marcaste como dominadas todas las flashcards de esta categoría. Puedes desactivar «Solo pendientes» o reiniciar para repasar otra vez.
+              </p>
+              <button className="btn secondary" onClick={() => setOnlyPending(false)}>
+                Ver todas las tarjetas
+              </button>
             </div>
-          </article>
-        ))}
-        {filtered.length === 0 && (
-          <div className="empty">No se encontró ningún término con «{query}».</div>
-        )}
-      </div>
+          ) : (
+            <div className="stack">
+              <div className="row between">
+                <span className="pill num">
+                  Tarjeta {safeIdx + 1} / {deck.length}
+                </span>
+                <div className="row">
+                  {statusPill(currentCard.id)}
+                  <span className="pill">{EXAM_GLOSSARY_CAT_LABEL[currentCard.cat]}</span>
+                </div>
+              </div>
+
+              <div className="bar">
+                <i style={{ width: `${((safeIdx + 1) / deck.length) * 100}%` }} />
+              </div>
+
+              <button
+                type="button"
+                className="card flash"
+                onClick={() => setFlipped((f) => !f)}
+                aria-label={flipped ? 'Mostrar término' : 'Voltear tarjeta para ver significado'}
+              >
+                {!flipped ? (
+                  <>
+                    <span className="eyebrow">{currentCard.where}</span>
+                    <h2>{currentCard.term}</h2>
+                    <span className="xs faint">Toca la tarjeta para ver significado y frase de defensa oral</span>
+                  </>
+                ) : (
+                  <div className="stack" style={{ width: '100%', textAlign: 'left' }}>
+                    <div className="eyebrow">{currentCard.term}</div>
+                    <p style={{ fontSize: '1.0625rem' }}>
+                      <Rich text={currentCard.meaning} />
+                    </p>
+                    <div className="feedback ok small">
+                      <strong>Para decirle al profe: </strong>
+                      <Rich text={currentCard.oralPhrase} />
+                    </div>
+                  </div>
+                )}
+              </button>
+
+              {flipped ? (
+                <div className="grade-row">
+                  <button className="btn danger" onClick={() => gradeCard('fail')}>
+                    No la sabía
+                  </button>
+                  <button className="btn secondary" onClick={() => gradeCard('doubt')}>
+                    Con duda
+                  </button>
+                  <button className="btn ok" onClick={() => gradeCard('mastered')}>
+                    Dominada
+                  </button>
+                </div>
+              ) : (
+                <button className="btn block" onClick={() => setFlipped(true)}>
+                  Voltear tarjeta
+                </button>
+              )}
+
+              <div className="row">
+                <button
+                  className="btn secondary grow"
+                  disabled={deck.length <= 1}
+                  onClick={() => {
+                    setIdx((i) => (i - 1 + deck.length) % deck.length);
+                    setFlipped(false);
+                  }}
+                >
+                  <Icon name="back" size={18} /> Anterior
+                </button>
+                <button
+                  className="btn secondary grow"
+                  disabled={deck.length <= 1}
+                  onClick={() => {
+                    setIdx((i) => (i + 1) % deck.length);
+                    setFlipped(false);
+                  }}
+                >
+                  Siguiente <Icon name="arrow" size={18} />
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="stack">
+          <input
+            className="input"
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Buscar palabra, abreviatura o código (ej. DTO, 403, k17, closedAt, typecheck)…"
+            aria-label="Buscar en el glosario del examen"
+          />
+          <p className="xs muted tnum">
+            Mostrando {filteredList.length} de {EXAM_GLOSSARY.length} términos y abreviaturas
+          </p>
+          <div className="stack-sm">
+            {filteredList.map((item) => (
+              <article key={item.id} className="card flat stack-sm">
+                <div className="row between">
+                  <h3>{item.term}</h3>
+                  <div className="row">
+                    {statusPill(item.id)}
+                    <span className="pill">{EXAM_GLOSSARY_CAT_LABEL[item.cat]}</span>
+                  </div>
+                </div>
+                <div className="xs faint">Aparece en: {item.where}</div>
+                <p className="small">
+                  <Rich text={item.meaning} />
+                </p>
+                <div className="feedback ok small">
+                  <strong>Para decirle al profe: </strong>
+                  <Rich text={item.oralPhrase} />
+                </div>
+              </article>
+            ))}
+            {filteredList.length === 0 && (
+              <div className="empty">No se encontró ningún término con «{query}».</div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

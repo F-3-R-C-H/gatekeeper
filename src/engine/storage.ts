@@ -34,6 +34,8 @@ export interface SaveState {
     answered: Record<string, boolean>;
     /** guideId -> practicado en voz alta 30s */
     oralPracticed: Record<string, boolean>;
+    /** examTermId -> estado de dominio en flashcards */
+    glossaryMastery?: Record<string, 'fail' | 'doubt' | 'mastered'>;
     shuffleOptions: boolean;
   };
 }
@@ -59,7 +61,7 @@ export function defaultState(): SaveState {
     mock: {},
     labs: {},
     stampStats: { ok: 0, total: 0 },
-    finalExam: { answered: {}, oralPracticed: {}, shuffleOptions: false },
+    finalExam: { answered: {}, oralPracticed: {}, glossaryMastery: {}, shuffleOptions: false },
   };
 }
 
