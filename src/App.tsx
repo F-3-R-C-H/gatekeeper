@@ -34,11 +34,19 @@ function Shell() {
   const { s, update } = useStore();
   const [route, setRoute] = useState<Route>(() => parseHash());
   const [rules, setRules] = useState(false);
+  const [offline, setOffline] = useState(() => !navigator.onLine);
 
   useEffect(() => {
     const onHash = () => setRoute(parseHash());
+    const onNet = () => setOffline(!navigator.onLine);
     window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
+    window.addEventListener('online', onNet);
+    window.addEventListener('offline', onNet);
+    return () => {
+      window.removeEventListener('hashchange', onHash);
+      window.removeEventListener('online', onNet);
+      window.removeEventListener('offline', onNet);
+    };
   }, []);
 
   const go = (r: Route) => {
@@ -95,6 +103,7 @@ function Shell() {
         <header className="topbar">
           <div className="topbar-title">{current.label}</div>
           <div className="chips">
+            {offline && <span className="pill warn">Sin red · Offline</span>}
             <span className="pill accent num"><Icon name="bolt" size={14} /> {s.profile.xp} XP</span>
             <span className="pill warn num"><Icon name="flame" size={14} /> {s.profile.dailyStreak}d</span>
             <button

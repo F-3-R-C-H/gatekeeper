@@ -1,0 +1,19 @@
+{
+  "name": "Gatekeeper DMI 2026",
+  "short_name": "Gatekeeper",
+  "description": "Videojuego de estudio offline para DMI 2026, Cuadernillo A, AI-SupEng y AWS.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F5F5F7",
+  "theme_color": "#0071E3",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
