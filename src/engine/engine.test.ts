@@ -8,6 +8,7 @@ import { AUDIT_BY_ID } from '../data/audits';
 import { QUIZ_BY_ID, ALL_QUIZ } from '../data/quizzes';
 import { AWS_CHALLENGES, validateChallenge } from '../data/aws';
 import { ALL_FINAL_CASES, CUADERNILLO_A, EXAM_VARIANTS } from '../data/finalExam';
+import { EXAM_GLOSSARY } from '../data/examGlossary';
 import { gradeCase } from './grader';
 import { buildQueue, review, statusOf } from './srs';
 import { planRetry, runOutbox, runSingleFlight, selectIncidentLocation } from './sims';
@@ -174,6 +175,31 @@ describe('Sección Examen Final (Cuadernillo A + Variantes)', () => {
       expect(c.guide.oralScript.length).toBeGreaterThan(10);
       expect(c.guide.oralQuestion.length).toBeGreaterThan(10);
       expect(c.guide.oralChecklist.length).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it('incluye un glosario completo del examen con todas las palabras clave y abreviaturas consultadas', () => {
+    expect(EXAM_GLOSSARY.length).toBeGreaterThanOrEqual(55);
+    const ids = EXAM_GLOSSARY.map((t) => t.id);
+    expect(new Set(ids).size).toBe(ids.length);
+
+    const blob = EXAM_GLOSSARY.map((t) => `${t.term} ${t.meaning}`).join(' ').toLowerCase();
+    for (const kw of [
+      'dto http',
+      'single-flight',
+      'refreshinflight',
+      'idempotency-key',
+      'k17',
+      'h1',
+      'http 403',
+      'http 200',
+      'telemetría',
+      'attachments',
+      'correlationid',
+      'npm run typecheck',
+      'closedat',
+    ]) {
+      expect(blob, `Falta término clave: ${kw}`).toContain(kw);
     }
   });
 });

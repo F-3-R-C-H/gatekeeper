@@ -6,6 +6,11 @@ import {
   type FinalExamCase,
   type FinalSubQuestion,
 } from '../data/finalExam';
+import {
+  EXAM_GLOSSARY,
+  EXAM_GLOSSARY_CAT_LABEL,
+  type ExamGlossaryCat,
+} from '../data/examGlossary';
 import { shuffle } from '../engine/grader';
 import { sfx } from '../engine/sound';
 import { useStore } from '../store';
@@ -469,9 +474,72 @@ function DeepGuideCard({ c, autoFocus }: { c: FinalExamCase; autoFocus: boolean 
   );
 }
 
+function ExamGlossaryTab() {
+  const [query, setQuery] = useState('');
+  const [cat, setCat] = useState<'all' | ExamGlossaryCat>('all');
+
+  const cats: ExamGlossaryCat[] = ['notacion', 'http', 'ci-arch', 'session-offline', 'aws-ai'];
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return EXAM_GLOSSARY.filter((item) => {
+      if (cat !== 'all' && item.cat !== cat) return false;
+      if (!q) return true;
+      return `${item.term} ${item.meaning} ${item.where} ${item.oralPhrase}`.toLowerCase().includes(q);
+    });
+  }, [query, cat]);
+
+  return (
+    <div className="stack">
+      <input
+        className="input"
+        type="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Buscar palabra, abreviatura o código (ej. DTO, 403, k17, closedAt, typecheck)…"
+        aria-label="Buscar en el glosario del examen"
+      />
+      <div className="seg" role="group" aria-label="Filtrar categoría del glosario">
+        <button aria-pressed={cat === 'all'} onClick={() => setCat('all')}>
+          Todos ({EXAM_GLOSSARY.length})
+        </button>
+        {cats.map((c) => {
+          const count = EXAM_GLOSSARY.filter((t) => t.cat === c).length;
+          return (
+            <button key={c} aria-pressed={cat === c} onClick={() => setCat(c)}>
+              {EXAM_GLOSSARY_CAT_LABEL[c]} ({count})
+            </button>
+          );
+        })}
+      </div>
+      <p className="xs muted tnum">Mostrando {filtered.length} de {EXAM_GLOSSARY.length} términos y abreviaturas</p>
+      <div className="stack-sm">
+        {filtered.map((item) => (
+          <article key={item.id} className="card flat stack-sm">
+            <div className="row between">
+              <h3>{item.term}</h3>
+              <span className="pill">{EXAM_GLOSSARY_CAT_LABEL[item.cat]}</span>
+            </div>
+            <div className="xs faint">Aparece en: {item.where}</div>
+            <p className="small">
+              <Rich text={item.meaning} />
+            </p>
+            <div className="feedback ok small">
+              <strong>Para decirle al profe: </strong>
+              <Rich text={item.oralPhrase} />
+            </div>
+          </article>
+        ))}
+        {filtered.length === 0 && (
+          <div className="empty">No se encontró ningún término con «{query}».</div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function FinalExamView() {
   const { s, update } = useStore();
-  const [tab, setTab] = useState<'real' | 'variants' | 'guide'>('real');
+  const [tab, setTab] = useState<'real' | 'variants' | 'guide' | 'glossary'>('real');
   const [guideFilter, setGuideFilter] = useState<'all' | 'real' | 'variants'>('all');
   const [focusedGuideId, setFocusedGuideId] = useState<string | null>(null);
 
@@ -518,9 +586,12 @@ export function FinalExamView() {
           <button role="tab" aria-selected={tab === 'guide'} onClick={() => setTab('guide')}>
             Guía Profunda (17)
           </button>
+          <button role="tab" aria-selected={tab === 'glossary'} onClick={() => setTab('glossary')}>
+            Glosario ({EXAM_GLOSSARY.length})
+          </button>
         </div>
 
-        {tab !== 'guide' && (
+        {(tab === 'real' || tab === 'variants') && (
           <label className="switch">
             <input
               type="checkbox"
@@ -572,6 +643,8 @@ export function FinalExamView() {
           ))}
         </div>
       )}
+
+      {tab === 'glossary' && <ExamGlossaryTab />}
     </div>
   );
 }
